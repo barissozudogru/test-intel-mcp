@@ -139,8 +139,7 @@ server.registerTool(
     let sourceFiles: string[];
     try {
       sourceFiles = walkDir(source_dir, exts).filter(f => {
-        const base = path.basename(f);
-        return !base.includes('.test.') && !base.includes('.spec.');
+        return !isTestFile(f);
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

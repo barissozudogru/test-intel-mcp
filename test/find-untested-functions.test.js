@@ -83,6 +83,23 @@ test("a helper import next to the source does not count as a test", async () => 
   }
 });
 
+test("files under __tests__ are not scanned as source files", async () => {
+  const root = writeWorkspace({
+    "src/value.ts": thingSource,
+    "src/__tests__/helper.ts": 'export function helper() { return 1; }\n',
+  });
+
+  try {
+    const report = await findUntested(root, { source_dir: path.join(root, "src") });
+
+    assert.match(report, /Found 1 source file\(s\) with no test coverage/);
+    assert.match(report, /Source: .*src\/value\.ts/);
+    assert.doesNotMatch(report, /helper/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("a .test. file in an explicit test_dir still counts as a test", async () => {
   const root = writeWorkspace({
     "src/thing.ts": thingSource,
