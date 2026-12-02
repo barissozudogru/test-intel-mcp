@@ -490,11 +490,11 @@ function stripComments(code: string): string {
       let inCharClass = false;
       while (i < code.length) {
         const c = code[i]!;
-        result += c;
+        result += c === '\n' ? '\n' : ' ';
         if (c === '\\') {
           if (i + 1 < code.length) {
             i++;
-            result += code[i]!;
+            result += code[i] === '\n' ? '\n' : ' ';
           }
         } else if (c === '[') {
           inCharClass = true;
@@ -503,7 +503,7 @@ function stripComments(code: string): string {
         } else if (c === '/' && !inCharClass) {
           i++;
           while (i < code.length && /[a-z]/i.test(code[i]!)) {
-            result += code[i]!;
+            result += ' ';
             i++;
           }
           break;
