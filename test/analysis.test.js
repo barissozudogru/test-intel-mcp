@@ -97,6 +97,20 @@ test("analyzeComplexity preserves regular expression literals containing comment
   assert.equal(metrics.priority, "medium");
 });
 
+test("analyzeComplexity ignores control-flow text inside regex literals", () => {
+  const body = [
+    "function match(source: string) {",
+    "  const pattern = /if (x)/;",
+    "  return pattern.test(source);",
+    "}",
+  ].join("\n");
+
+  const metrics = analyzeComplexity("match", 1, body);
+  assert.equal(metrics.cyclomaticComplexity, 1);
+  assert.equal(metrics.branches, 0);
+  assert.equal(metrics.loops, 0);
+});
+
 test("analyzeComplexity handles template literal interpolation and nested backticks", () => {
   const body = [
     "function formatUrl(url: string, path: string) {",
