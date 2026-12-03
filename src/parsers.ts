@@ -8,6 +8,22 @@ export interface UncoveredItem {
   branchCoverage: number;
 }
 
+function decodeXmlAttribute(value: string): string {
+  return value.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (entity, name: string) => {
+    if (name === 'amp') return '&';
+    if (name === 'lt') return '<';
+    if (name === 'gt') return '>';
+    if (name === 'quot') return '"';
+    if (name === 'apos') return "'";
+    const codePoint = name[1]?.toLowerCase() === 'x'
+      ? parseInt(name.slice(2), 16)
+      : parseInt(name.slice(1), 10);
+    return Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff
+      ? String.fromCodePoint(codePoint)
+      : entity;
+  });
+}
+
 export function parseLcov(content: string): UncoveredItem[] {
   // Accumulated per-file data (supports duplicate SF: records)
   const fileData = new Map<string, {
@@ -235,7 +251,7 @@ export function parseCobertura(content: string): UncoveredItem[] {
   let classMatch: RegExpExecArray | null;
 
   while ((classMatch = classRe.exec(content)) !== null) {
-    const fileName = classMatch[1] ?? '';
+    const fileName = decodeXmlAttribute(classMatch[1] ?? '');
     const classBody = classMatch[2] ?? '';
 
     const uncoveredFunctions: string[] = [];
