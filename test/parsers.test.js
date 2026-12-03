@@ -231,3 +231,12 @@ test("parseCobertura does not double count method lines or branches", () => {
   assert.equal(items[0]?.branchCoverage, 50);
 });
 
+test("parseCobertura merges duplicate line entries using the highest hit count", () => {
+  const xml = '<coverage><class filename="src/repeated.ts"><lines>' +
+    '<line number="4" hits="0"/><line number="4" hits="3"/>' +
+    '</lines></class></coverage>';
+
+  const items = parseCobertura(xml);
+  assert.equal(items.length, 0);
+});
+
