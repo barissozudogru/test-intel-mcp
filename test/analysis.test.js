@@ -37,6 +37,18 @@ test("extractFunctions identifies declared functions and arrow functions directl
   assert.equal(funcs[2]?.line, 9);
 });
 
+test("extractFunctions identifies private async methods", () => {
+  const source = [
+    "class Cache {",
+    "  async #load() { return 1; }",
+    "}",
+  ].join("\n");
+
+  assert.deepEqual(extractFunctions(source), [
+    { name: "#load", line: 2, kind: "async-method" },
+  ]);
+});
+
 test("analyzeComplexity measures cyclomatic decision points directly", () => {
   const body = [
     "function process(val: number | null, flag: boolean) {",
