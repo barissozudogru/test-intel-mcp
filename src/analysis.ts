@@ -33,14 +33,14 @@ export function extractFunctions(content: string): FunctionRef[] {
   let insideBlockComment = false;
 
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i] ?? '';
+    let line = lines[i] ?? '';
 
     // Track block comment state
     if (insideBlockComment) {
-      if (line.includes('*/')) {
-        insideBlockComment = false;
-      }
-      continue;
+      const commentEnd = line.indexOf('*/');
+      if (commentEnd === -1) continue;
+      insideBlockComment = false;
+      line = line.slice(commentEnd + 2);
     }
 
     // Check for block comment start (without closing on same line)
