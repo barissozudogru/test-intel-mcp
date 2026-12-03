@@ -117,6 +117,28 @@ test("parseIstanbul maps statements, functions, and branches to uncovered items 
   assert.equal(items[0]?.uncoveredBranches.length, 1);
 });
 
+test("parseIstanbul treats a line with one hit statement as covered", () => {
+  const payload = {
+    "src/mixed.ts": {
+      s: { "1": 1, "2": 0, "3": 0 },
+      f: { "1": 0 },
+      b: {},
+      fnMap: { "1": { name: "missing", loc: { start: { line: 8 } } } },
+      statementMap: {
+        "1": { start: { line: 4 } },
+        "2": { start: { line: 4 } },
+        "3": { start: { line: 8 } },
+      },
+      branchMap: {},
+    },
+  };
+
+  const items = parseIstanbul(JSON.stringify(payload));
+  assert.equal(items.length, 1);
+  assert.deepEqual(items[0]?.uncoveredLines, [8]);
+  assert.equal(items[0]?.lineCoverage, 33);
+});
+
 test("parseCobertura computes line and method coverage directly", () => {
   const xml = [
     '<coverage>',

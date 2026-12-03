@@ -175,16 +175,22 @@ export function parseIstanbul(content: string): UncoveredItem[] {
     const uncoveredBranches: string[] = [];
 
     let totalStmts = 0, hitStmts = 0;
+    const lineHits = new Map<number, boolean>();
     let totalFuncs = 0, hitFuncs = 0;
     let totalBranches = 0, hitBranches = 0;
 
     for (const [id, count] of Object.entries(cov.s ?? {})) {
       totalStmts++;
       if (count > 0) hitStmts++;
-      else {
-        const map = cov.statementMap?.[id];
-        if (map) uncoveredLines.push(map.start.line);
+      const map = cov.statementMap?.[id];
+      if (map) {
+        const line = map.start.line;
+        lineHits.set(line, (lineHits.get(line) ?? false) || count > 0);
       }
+    }
+
+    for (const [line, hit] of lineHits) {
+      if (!hit) uncoveredLines.push(line);
     }
 
     for (const [id, count] of Object.entries(cov.f ?? {})) {
