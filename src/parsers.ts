@@ -174,20 +174,19 @@ export function parseIstanbul(content: string): UncoveredItem[] {
     const uncoveredLines: number[] = [];
     const uncoveredBranches: string[] = [];
 
-    let totalStmts = 0, hitStmts = 0;
     const lineHits = new Map<number, boolean>();
     let totalFuncs = 0, hitFuncs = 0;
     let totalBranches = 0, hitBranches = 0;
 
     for (const [id, count] of Object.entries(cov.s ?? {})) {
-      totalStmts++;
-      if (count > 0) hitStmts++;
       const map = cov.statementMap?.[id];
       if (map) {
         const line = map.start.line;
         lineHits.set(line, (lineHits.get(line) ?? false) || count > 0);
       }
     }
+
+    const hitLines = [...lineHits.values()].filter(Boolean).length;
 
     for (const [line, hit] of lineHits) {
       if (!hit) uncoveredLines.push(line);
@@ -219,7 +218,7 @@ export function parseIstanbul(content: string): UncoveredItem[] {
         uncoveredFunctions,
         uncoveredLines: [...new Set(uncoveredLines)].sort((a, b) => a - b),
         uncoveredBranches,
-        lineCoverage: totalStmts > 0 ? Math.round((hitStmts / totalStmts) * 100) : 100,
+        lineCoverage: lineHits.size > 0 ? Math.round((hitLines / lineHits.size) * 100) : 100,
         functionCoverage: totalFuncs > 0 ? Math.round((hitFuncs / totalFuncs) * 100) : 100,
         branchCoverage: totalBranches > 0 ? Math.round((hitBranches / totalBranches) * 100) : 100,
       });
