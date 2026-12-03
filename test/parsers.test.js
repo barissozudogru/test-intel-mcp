@@ -240,3 +240,11 @@ test("parseCobertura merges duplicate line entries using the highest hit count",
   assert.equal(items.length, 0);
 });
 
+test("parseCobertura decodes XML entities in filenames", () => {
+  const xml = '<coverage><class filename="src/a&amp;b&#x2e;ts"><lines>' +
+    '<line number="1" hits="0"/></lines></class></coverage>';
+
+  const items = parseCobertura(xml);
+  assert.equal(items[0]?.file, "src/a&b.ts");
+});
+
