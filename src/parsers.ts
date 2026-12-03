@@ -270,12 +270,16 @@ export function parseCobertura(content: string): UncoveredItem[] {
     const linesBody = classBody.replace(/<methods[\s\S]*?<\/methods>/g, '');
     const lineRe2 = /<line[^>]+number="(\d+)"[^>]+hits="(\d+)"[^>]*\/>/g;
     let lm2: RegExpExecArray | null;
-    let totalLines = 0, hitLines = 0;
+    const lineHits = new Map<number, number>();
     while ((lm2 = lineRe2.exec(linesBody)) !== null) {
-      totalLines++;
+      const lineNumber = parseInt(lm2[1] ?? '0', 10);
       const hits = parseInt(lm2[2] ?? '0', 10);
+      lineHits.set(lineNumber, Math.max(lineHits.get(lineNumber) ?? 0, hits));
+    }
+    let hitLines = 0;
+    for (const [lineNumber, hits] of lineHits) {
       if (hits > 0) hitLines++;
-      else uncoveredLines.push(parseInt(lm2[1] ?? '0', 10));
+      else uncoveredLines.push(lineNumber);
     }
 
     // Parse branches via condition-coverage attribute
@@ -298,7 +302,7 @@ export function parseCobertura(content: string): UncoveredItem[] {
         uncoveredFunctions,
         uncoveredLines: [...new Set(uncoveredLines)].sort((a, b) => a - b),
         uncoveredBranches,
-        lineCoverage: totalLines > 0 ? Math.round((hitLines / totalLines) * 100) : 100,
+        lineCoverage: lineHits.size > 0 ? Math.round((hitLines / lineHits.size) * 100) : 100,
         functionCoverage: totalFunctions > 0 ? Math.round((coveredFunctions / totalFunctions) * 100) : 100,
         branchCoverage: totalBranches > 0 ? Math.round((hitBranches / totalBranches) * 100) : 100,
       });
