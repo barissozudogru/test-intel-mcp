@@ -136,7 +136,28 @@ test("parseIstanbul treats a line with one hit statement as covered", () => {
   const items = parseIstanbul(JSON.stringify(payload));
   assert.equal(items.length, 1);
   assert.deepEqual(items[0]?.uncoveredLines, [8]);
-  assert.equal(items[0]?.lineCoverage, 33);
+  assert.equal(items[0]?.lineCoverage, 50);
+});
+
+test("parseIstanbul calculates line coverage from unique source lines", () => {
+  const payload = {
+    "src/repeated.ts": {
+      s: { "1": 0, "2": 0, "3": 1 },
+      f: {},
+      b: {},
+      fnMap: {},
+      statementMap: {
+        "1": { start: { line: 4 } },
+        "2": { start: { line: 4 } },
+        "3": { start: { line: 8 } },
+      },
+      branchMap: {},
+    },
+  };
+
+  const items = parseIstanbul(JSON.stringify(payload));
+  assert.equal(items[0]?.lineCoverage, 50);
+  assert.deepEqual(items[0]?.uncoveredLines, [4]);
 });
 
 test("parseCobertura computes line and method coverage directly", () => {
