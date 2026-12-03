@@ -49,6 +49,14 @@ test("extractFunctions identifies private async methods", () => {
   ]);
 });
 
+test("extractFunctions resumes discovery after a block comment closes", () => {
+  const source = "/* comment\n */ function visible() {}";
+
+  assert.deepEqual(extractFunctions(source), [
+    { name: "visible", line: 2, kind: "function" },
+  ]);
+});
+
 test("analyzeComplexity measures cyclomatic decision points directly", () => {
   const body = [
     "function process(val: number | null, flag: boolean) {",
