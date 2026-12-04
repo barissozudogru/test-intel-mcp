@@ -258,3 +258,14 @@ test("parseCobertura accepts single-quoted class filenames", () => {
   assert.deepEqual(items[0]?.uncoveredLines, [1]);
 });
 
+test("parseCobertura parses single-quoted condition coverage attributes", () => {
+  const xml = `<coverage><class filename="src/branch.ts"><lines>` +
+    `<line number="1" hits="1" branch="true" condition-coverage='50% (1/2)'/>` +
+    `</lines></class></coverage>`;
+
+  const items = parseCobertura(xml);
+  assert.equal(items.length, 1);
+  assert.deepEqual(items[0]?.uncoveredBranches, ["1 branch(es) uncovered"]);
+  assert.equal(items[0]?.branchCoverage, 50);
+});
+

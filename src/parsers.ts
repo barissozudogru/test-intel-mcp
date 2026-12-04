@@ -299,12 +299,12 @@ export function parseCobertura(content: string): UncoveredItem[] {
     }
 
     // Parse branches via condition-coverage attribute
-    const condRe = /condition-coverage="(\d+)%\s*\((\d+)\/(\d+)\)"/g;
+    const condRe = /condition-coverage=(?:"(\d+)%\s*\((\d+)\/(\d+)\)"|'(\d+)%\s*\((\d+)\/(\d+)\)')/g;
     let cm: RegExpExecArray | null;
     let totalBranches = 0, hitBranches = 0;
     while ((cm = condRe.exec(linesBody)) !== null) {
-      const hit = parseInt(cm[2] ?? '0', 10);
-      const total = parseInt(cm[3] ?? '0', 10);
+      const hit = parseInt(cm[2] ?? cm[5] ?? '0', 10);
+      const total = parseInt(cm[3] ?? cm[6] ?? '0', 10);
       hitBranches += hit;
       totalBranches += total;
       if (hit < total) {
