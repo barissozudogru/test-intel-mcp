@@ -263,11 +263,11 @@ export function parseCobertura(content: string): UncoveredItem[] {
     let coveredFunctions = 0;
 
     // Parse methods
-    const methodRe = /<method[^>]+name="([^"]+)"[^>]*>([\s\S]*?)<\/method>/g;
+    const methodRe = /<method[^>]+name=(?:"([^"]+)"|'([^']+)')[^>]*>([\s\S]*?)<\/method>/g;
     let methodMatch: RegExpExecArray | null;
     while ((methodMatch = methodRe.exec(classBody)) !== null) {
-      const methodName = methodMatch[1] ?? '';
-      const methodBody = methodMatch[2] ?? '';
+      const methodName = methodMatch[1] ?? methodMatch[2] ?? '';
+      const methodBody = methodMatch[3] ?? '';
       totalFunctions++;
       const lineRe = /<line[^>]+hits="(\d+)"[^>]*\/>/g;
       let anyHit = false;
