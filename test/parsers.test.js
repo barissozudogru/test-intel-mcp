@@ -269,3 +269,14 @@ test("parseCobertura parses single-quoted condition coverage attributes", () => 
   assert.equal(items[0]?.branchCoverage, 50);
 });
 
+test("parseCobertura parses single-quoted method names", () => {
+  const xml = `<coverage><class filename="src/widget.ts"><methods>` +
+    `<method name='render'><lines><line number="1" hits="0"/></lines></method>` +
+    `</methods><lines><line number="1" hits="0"/></lines></class></coverage>`;
+
+  const items = parseCobertura(xml);
+  assert.equal(items.length, 1);
+  assert.deepEqual(items[0]?.uncoveredFunctions, ["render"]);
+  assert.equal(items[0]?.functionCoverage, 0);
+});
+
