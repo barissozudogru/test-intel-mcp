@@ -269,11 +269,11 @@ export function parseCobertura(content: string): UncoveredItem[] {
       const methodName = methodMatch[1] ?? methodMatch[2] ?? '';
       const methodBody = methodMatch[3] ?? '';
       totalFunctions++;
-      const lineRe = /<line[^>]+hits="(\d+)"[^>]*\/>/g;
+      const lineRe = /<line\b[^>]*\bhits=(?:"(\d+)"|'(\d+)')[^>]*\/>/g;
       let anyHit = false;
       let lm: RegExpExecArray | null;
       while ((lm = lineRe.exec(methodBody)) !== null) {
-        if (parseInt(lm[1] ?? '0', 10) > 0) { anyHit = true; break; }
+        if (parseInt(lm[1] ?? lm[2] ?? '0', 10) > 0) { anyHit = true; break; }
       }
       if (anyHit) {
         coveredFunctions++;
