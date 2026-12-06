@@ -266,7 +266,7 @@ export function parseCobertura(content: string): UncoveredItem[] {
     const methodRe = /<method[^>]+name=(?:"([^"]+)"|'([^']+)')[^>]*>([\s\S]*?)<\/method>/g;
     let methodMatch: RegExpExecArray | null;
     while ((methodMatch = methodRe.exec(classBody)) !== null) {
-      const methodName = methodMatch[1] ?? methodMatch[2] ?? '';
+      const methodName = decodeXmlAttribute(methodMatch[1] ?? methodMatch[2] ?? '');
       const methodBody = methodMatch[3] ?? '';
       totalFunctions++;
       const lineRe = /<line[^>]+hits="(\d+)"[^>]*\/>/g;
