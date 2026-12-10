@@ -284,12 +284,16 @@ export function parseCobertura(content: string): UncoveredItem[] {
 
     // Parse lines from class-level lines block, excluding method bodies
     const linesBody = classBody.replace(/<methods[\s\S]*?<\/methods>/g, '');
-    const lineRe2 = /<line[^>]+number="(\d+)"[^>]+hits="(\d+)"[^>]*\/>/g;
+    const lineRe2 = /<line\b([^>]*)\/>/g;
     let lm2: RegExpExecArray | null;
     const lineHits = new Map<number, number>();
     while ((lm2 = lineRe2.exec(linesBody)) !== null) {
-      const lineNumber = parseInt(lm2[1] ?? '0', 10);
-      const hits = parseInt(lm2[2] ?? '0', 10);
+      const attributes = lm2[1] ?? '';
+      const lineNumberMatch = /\bnumber="(\d+)"/.exec(attributes);
+      const hitsMatch = /\bhits="(\d+)"/.exec(attributes);
+      if (!lineNumberMatch || !hitsMatch) continue;
+      const lineNumber = parseInt(lineNumberMatch[1] ?? '0', 10);
+      const hits = parseInt(hitsMatch[1] ?? '0', 10);
       lineHits.set(lineNumber, Math.max(lineHits.get(lineNumber) ?? 0, hits));
     }
     let hitLines = 0;
