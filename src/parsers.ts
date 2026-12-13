@@ -247,12 +247,14 @@ export function parseCobertura(content: string): UncoveredItem[] {
   const results: UncoveredItem[] = [];
 
   // Extract each <class> block
-  const classRe = /<class\b[^>]*\bfilename=(?:"([^"]+)"|'([^']+)')[^>]*>([\s\S]*?)<\/class>/g;
+  const classRe = /<class\b((?:"[^"]*"|'[^']*'|[^'">])*)>([\s\S]*?)<\/class>/g;
   let classMatch: RegExpExecArray | null;
 
   while ((classMatch = classRe.exec(content)) !== null) {
-    const fileName = decodeXmlAttribute(classMatch[1] ?? classMatch[2] ?? '');
-    const classBody = classMatch[3] ?? '';
+    const filenameMatch = /\bfilename=(?:"([^"]+)"|'([^']+)')/.exec(classMatch[1] ?? '');
+    if (!filenameMatch) continue;
+    const fileName = decodeXmlAttribute(filenameMatch[1] ?? filenameMatch[2] ?? '');
+    const classBody = classMatch[2] ?? '';
 
     const uncoveredFunctions: string[] = [];
     const uncoveredLines: number[] = [];
