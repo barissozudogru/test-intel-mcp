@@ -258,6 +258,19 @@ test("parseCobertura accepts single-quoted class filenames", () => {
   assert.deepEqual(items[0]?.uncoveredLines, [1]);
 });
 
+test("parseCobertura accepts explicitly closed empty line elements", () => {
+  const xml = '<coverage><class filename="src/closed.ts"><methods>' +
+    '<method name="missing"><lines><line hits="0"></line></lines></method>' +
+    '</methods><lines><line number="7" hits="0"></line></lines></class></coverage>';
+
+  const items = parseCobertura(xml);
+  assert.equal(items.length, 1);
+  assert.deepEqual(items[0]?.uncoveredFunctions, ["missing"]);
+  assert.deepEqual(items[0]?.uncoveredLines, [7]);
+  assert.equal(items[0]?.functionCoverage, 0);
+  assert.equal(items[0]?.lineCoverage, 0);
+});
+
 test("parseCobertura parses single-quoted condition coverage attributes", () => {
   const xml = `<coverage><class filename="src/branch.ts"><lines>` +
     `<line number="1" hits="1" branch="true" condition-coverage='50% (1/2)'/>` +
