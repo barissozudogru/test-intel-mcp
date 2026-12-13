@@ -248,6 +248,15 @@ test("parseCobertura decodes XML entities in filenames", () => {
   assert.equal(items[0]?.file, "src/a&b.ts");
 });
 
+test("parseCobertura accepts greater-than signs in preceding class attributes", () => {
+  const xml = '<coverage><class name="Widget>Panel" filename="src/widget.ts">' +
+    '<lines><line number="1" hits="0"/></lines></class></coverage>';
+
+  const items = parseCobertura(xml);
+  assert.equal(items[0]?.file, "src/widget.ts");
+  assert.deepEqual(items[0]?.uncoveredLines, [1]);
+});
+
 test("parseCobertura accepts single-quoted class filenames", () => {
   const xml = "<coverage><class filename='src/widget.ts'><lines>" +
     '<line number="1" hits="0"/></lines></class></coverage>';
