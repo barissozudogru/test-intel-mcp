@@ -280,3 +280,12 @@ test("parseCobertura parses single-quoted method names", () => {
   assert.equal(items[0]?.functionCoverage, 0);
 });
 
+test("parseCobertura decodes XML entities in method names", () => {
+  const xml = `<coverage><class filename="src/widget.ts"><methods>` +
+    `<method name="read&amp;write"><lines><line number="1" hits="0"/></lines></method>` +
+    `</methods><lines><line number="1" hits="0"/></lines></class></coverage>`;
+
+  const items = parseCobertura(xml);
+  assert.deepEqual(items[0]?.uncoveredFunctions, ["read&write"]);
+});
+
