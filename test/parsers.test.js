@@ -89,6 +89,22 @@ test("parseLcov treats declared functions without FNDA records as uncovered", ()
   assert.equal(mixedItems[0]?.functionCoverage, 50);
 });
 
+test("parseLcov preserves commas in function names", () => {
+  const lcov = [
+    "SF:src/callbacks.ts",
+    "FN:1,read,write",
+    "FN:2,read,write-uncovered",
+    "FNDA:3,read,write",
+    "FNDA:0,read,write-uncovered",
+    "end_of_record",
+  ].join("\n");
+
+  const items = parseLcov(lcov);
+  assert.equal(items.length, 1);
+  assert.deepEqual(items[0]?.uncoveredFunctions, ["read,write-uncovered"]);
+  assert.equal(items[0]?.functionCoverage, 50);
+});
+
 test("parseIstanbul maps statements, functions, and branches to uncovered items directly", () => {
   const payload = {
     "src/math.ts": {
@@ -195,9 +211,9 @@ test("parseCobertura computes line and method coverage directly", () => {
   assert.equal(items[0]?.lineCoverage, 50);
 });
 
-test("parseCobertura counts method lines with single-quoted hits attributes", () => {
+test("parseCobertura accepts whitespace around the method hit attribute separator", () => {
   const xml = '<coverage><class filename="src/widget.ts"><methods>' +
-    '<method name="render"><lines><line number="5" hits=\'2\'/></lines></method>' +
+    '<method name="render"><lines><line number="5" hits = \'2\'/></lines></method>' +
     '</methods><lines><line number="5" hits="2"/></lines></class></coverage>';
 
   const items = parseCobertura(xml);
@@ -249,12 +265,40 @@ test("parseCobertura merges duplicate line entries using the highest hit count",
   assert.equal(items.length, 0);
 });
 
+test("parseCobertura reads line attributes in either order", () => {
+  const xml = '<coverage><class filename="src/reordered.ts"><lines>' +
+    '<line hits="0" number="7"/></lines></class></coverage>';
+
+  const items = parseCobertura(xml);
+  assert.equal(items.length, 1);
+  assert.deepEqual(items[0]?.uncoveredLines, [7]);
+  assert.equal(items[0]?.lineCoverage, 0);
+});
+
 test("parseCobertura decodes XML entities in filenames", () => {
   const xml = '<coverage><class filename="src/a&amp;b&#x2e;ts"><lines>' +
     '<line number="1" hits="0"/></lines></class></coverage>';
 
   const items = parseCobertura(xml);
   assert.equal(items[0]?.file, "src/a&b.ts");
+});
+
+test("parseCobertura decodes XML entities in method names", () => {
+  const xml = '<coverage><class filename="src/widget.ts"><methods>' +
+    '<method name="read&amp;write"><lines><line number="1" hits="0"/></lines></method>' +
+    '</methods><lines><line number="1" hits="0"/></lines></class></coverage>';
+
+  const items = parseCobertura(xml);
+  assert.deepEqual(items[0]?.uncoveredFunctions, ["read&write"]);
+});
+
+test("parseCobertura accepts greater-than signs in preceding class attributes", () => {
+  const xml = '<coverage><class name="Widget>Panel" filename="src/widget.ts">' +
+    '<lines><line number="1" hits="0"/></lines></class></coverage>';
+
+  const items = parseCobertura(xml);
+  assert.equal(items[0]?.file, "src/widget.ts");
+  assert.deepEqual(items[0]?.uncoveredLines, [1]);
 });
 
 test("parseCobertura accepts single-quoted class filenames", () => {
@@ -265,6 +309,28 @@ test("parseCobertura accepts single-quoted class filenames", () => {
   assert.equal(items.length, 1);
   assert.equal(items[0]?.file, "src/widget.ts");
   assert.deepEqual(items[0]?.uncoveredLines, [1]);
+});
+
+test("parseCobertura ignores line records inside XML comments", () => {
+  const xml = '<coverage><class filename="src/covered.ts"><lines>' +
+    '<!-- <line number="2" hits="0"/> -->' +
+    '<line number="1" hits="1"/></lines></class></coverage>';
+
+  assert.deepEqual(parseCobertura(xml), []);
+});
+
+test("parseCobertura accepts explicitly closed empty line elements", () => {
+  const xml = '<coverage><class filename="src/closed.ts"><methods>' +
+    '<method name="missing"><lines><line hits="0"></line></lines></method>' +
+    '</methods><lines><line number="7" hits="0"></line></lines></class></coverage>';
+
+  const items = parseCobertura(xml);
+  assert.equal(items.length, 1);
+  assert.deepEqual(items[0]?.uncoveredFunctions, ["missing"]);
+  assert.deepEqual(items[0]?.uncoveredLines, [7]);
+  assert.equal(items[0]?.functionCoverage, 0);
+  assert.equal(items[0]?.lineCoverage, 0);
+  assert.deepEqual(parseCobertura(xml.replaceAll('hits="0"', 'hits="1"')), []);
 });
 
 test("parseCobertura parses single-quoted condition coverage attributes", () => {
@@ -287,5 +353,14 @@ test("parseCobertura parses single-quoted method names", () => {
   assert.equal(items.length, 1);
   assert.deepEqual(items[0]?.uncoveredFunctions, ["render"]);
   assert.equal(items[0]?.functionCoverage, 0);
+});
+
+test("parseCobertura counts covered method lines with single-quoted hits", () => {
+  const xml = '<coverage><class filename="src/widget.ts"><methods>' +
+    '<method name="run"><lines><line number="1" hits=\'1\'/></lines></method>' +
+    '</methods><lines><line number="1" hits="1"/></lines></class></coverage>';
+
+  const items = parseCobertura(xml);
+  assert.equal(items.length, 0);
 });
 
