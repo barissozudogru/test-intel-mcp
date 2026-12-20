@@ -245,6 +245,8 @@ export function parseIstanbul(content: string): UncoveredItem[] {
 
 export function parseCobertura(content: string): UncoveredItem[] {
   const results: UncoveredItem[] = [];
+  // Tags inside XML comments are documentation, not coverage records.
+  content = content.replace(/<!--[\s\S]*?-->/g, '');
 
   // Extract each <class> block
   const classRe = /<class\b[^>]*\bfilename=(?:"([^"]+)"|'([^']+)')[^>]*>([\s\S]*?)<\/class>/g;
