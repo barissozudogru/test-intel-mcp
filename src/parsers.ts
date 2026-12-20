@@ -73,7 +73,9 @@ export function parseLcov(content: string): UncoveredItem[] {
       // FN:<line>,<name>. Count each function name once so merged duplicate
       // SF: records don't double-count it and report too-low function coverage.
       const d = getOrCreate(currentFile);
-      const fnName = line.slice(3).split(',')[1] ?? 'unknown';
+      const definition = line.slice(3);
+      const separator = definition.indexOf(',');
+      const fnName = separator >= 0 ? definition.slice(separator + 1) : 'unknown';
       if (!d.funcNames.has(fnName)) {
         d.funcNames.add(fnName);
         d.totalFuncs++;
@@ -83,9 +85,11 @@ export function parseLcov(content: string): UncoveredItem[] {
       }
     } else if (line.startsWith('FNDA:') && currentFile) {
       // FNDA:<count>,<name>
-      const [countStr, name] = line.slice(5).split(',');
+      const record = line.slice(5);
+      const separator = record.indexOf(',');
+      const countStr = separator >= 0 ? record.slice(0, separator) : record;
       const count = parseInt(countStr ?? '0', 10);
-      const fnName = name ?? 'unknown';
+      const fnName = separator >= 0 ? record.slice(separator + 1) : 'unknown';
       const d = getOrCreate(currentFile);
       // Merge: take max hit count for this function
       const existing = d.funcHits.get(fnName) ?? 0;
@@ -245,9 +249,11 @@ export function parseIstanbul(content: string): UncoveredItem[] {
 
 export function parseCobertura(content: string): UncoveredItem[] {
   const results: UncoveredItem[] = [];
+  // Tags inside XML comments are documentation, not coverage records.
+  content = content.replace(/<!--[\s\S]*?-->/g, '');
 
   // Extract each <class> block
-  const classRe = /<class\b[^>]*\bfilename=(?:"([^"]+)"|'([^']+)')[^>]*>([\s\S]*?)<\/class>/g;
+  const classRe = /<class\b(?:"[^"]*"|'[^']*'|[^'">])*?\sfilename\s*=\s*(?:"([^"]+)"|'([^']+)')(?:"[^"]*"|'[^']*'|[^'">])*>([\s\S]*?)<\/class>/g;
   let classMatch: RegExpExecArray | null;
 
   while ((classMatch = classRe.exec(content)) !== null) {
@@ -266,14 +272,14 @@ export function parseCobertura(content: string): UncoveredItem[] {
     const methodRe = /<method[^>]+name=(?:"([^"]+)"|'([^']+)')[^>]*>([\s\S]*?)<\/method>/g;
     let methodMatch: RegExpExecArray | null;
     while ((methodMatch = methodRe.exec(classBody)) !== null) {
-      const methodName = methodMatch[1] ?? methodMatch[2] ?? '';
+      const methodName = decodeXmlAttribute(methodMatch[1] ?? methodMatch[2] ?? '');
       const methodBody = methodMatch[3] ?? '';
       totalFunctions++;
-      const lineRe = /<line[^>]+hits="(\d+)"[^>]*(?:\/>|>\s*<\/line>)/g;
+      const lineRe = /<line\b[^>]*\bhits=(?:"(\d+)"|'(\d+)')[^>]*(?:\/>|>\s*<\/line>)/g;
       let anyHit = false;
       let lm: RegExpExecArray | null;
       while ((lm = lineRe.exec(methodBody)) !== null) {
-        if (parseInt(lm[1] ?? '0', 10) > 0) { anyHit = true; break; }
+        if (parseInt(lm[1] ?? lm[2] ?? '0', 10) > 0) { anyHit = true; break; }
       }
       if (anyHit) {
         coveredFunctions++;
@@ -284,12 +290,16 @@ export function parseCobertura(content: string): UncoveredItem[] {
 
     // Parse lines from class-level lines block, excluding method bodies
     const linesBody = classBody.replace(/<methods[\s\S]*?<\/methods>/g, '');
-    const lineRe2 = /<line[^>]+number="(\d+)"[^>]+hits="(\d+)"[^>]*(?:\/>|>\s*<\/line>)/g;
+    const lineRe2 = /<line\b([^>]*)(?:\/>|>\s*<\/line>)/g;
     let lm2: RegExpExecArray | null;
     const lineHits = new Map<number, number>();
     while ((lm2 = lineRe2.exec(linesBody)) !== null) {
-      const lineNumber = parseInt(lm2[1] ?? '0', 10);
-      const hits = parseInt(lm2[2] ?? '0', 10);
+      const attributes = lm2[1] ?? '';
+      const lineNumberMatch = /\bnumber="(\d+)"/.exec(attributes);
+      const hitsMatch = /\bhits="(\d+)"/.exec(attributes);
+      if (!lineNumberMatch || !hitsMatch) continue;
+      const lineNumber = parseInt(lineNumberMatch[1] ?? '0', 10);
+      const hits = parseInt(hitsMatch[1] ?? '0', 10);
       lineHits.set(lineNumber, Math.max(lineHits.get(lineNumber) ?? 0, hits));
     }
     let hitLines = 0;
