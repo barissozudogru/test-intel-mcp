@@ -93,6 +93,20 @@ test("analyzeComplexity ignores keywords and operators inside comments", () => {
   assert.equal(metrics.priority, "low");
 });
 
+test("suggestTestCases ignores commented-out control flow", () => {
+  const body = [
+    "function process() {",
+    "  // if (shouldRetry) return;",
+    "  return 1;",
+    "}",
+  ].join("\n");
+
+  assert.deepEqual(
+    suggestTestCases(body, "process").map((suggestion) => suggestion.description),
+    ["should return expected result for valid input"],
+  );
+});
+
 test("analyzeComplexity preserves regular expression literals containing comment sequences", () => {
   const body = [
     "function parsePatterns(url: string, code: string) {",
