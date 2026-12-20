@@ -275,7 +275,7 @@ export function parseCobertura(content: string): UncoveredItem[] {
       const methodName = decodeXmlAttribute(methodMatch[1] ?? methodMatch[2] ?? '');
       const methodBody = methodMatch[3] ?? '';
       totalFunctions++;
-      const lineRe = /<line\b[^>]*\bhits=(?:"(\d+)"|'(\d+)')[^>]*\/>/g;
+      const lineRe = /<line\b[^>]*\bhits=(?:"(\d+)"|'(\d+)')[^>]*(?:\/>|>\s*<\/line>)/g;
       let anyHit = false;
       let lm: RegExpExecArray | null;
       while ((lm = lineRe.exec(methodBody)) !== null) {
@@ -290,7 +290,7 @@ export function parseCobertura(content: string): UncoveredItem[] {
 
     // Parse lines from class-level lines block, excluding method bodies
     const linesBody = classBody.replace(/<methods[\s\S]*?<\/methods>/g, '');
-    const lineRe2 = /<line\b([^>]*)\/>/g;
+    const lineRe2 = /<line\b([^>]*)(?:\/>|>\s*<\/line>)/g;
     let lm2: RegExpExecArray | null;
     const lineHits = new Map<number, number>();
     while ((lm2 = lineRe2.exec(linesBody)) !== null) {
