@@ -248,6 +248,15 @@ test("parseCobertura decodes XML entities in filenames", () => {
   assert.equal(items[0]?.file, "src/a&b.ts");
 });
 
+test("parseCobertura decodes XML entities in method names", () => {
+  const xml = '<coverage><class filename="src/widget.ts"><methods>' +
+    '<method name="read&amp;write"><lines><line number="1" hits="0"/></lines></method>' +
+    '</methods><lines><line number="1" hits="0"/></lines></class></coverage>';
+
+  const items = parseCobertura(xml);
+  assert.deepEqual(items[0]?.uncoveredFunctions, ["read&write"]);
+});
+
 test("parseCobertura accepts single-quoted class filenames", () => {
   const xml = "<coverage><class filename='src/widget.ts'><lines>" +
     '<line number="1" hits="0"/></lines></class></coverage>';
