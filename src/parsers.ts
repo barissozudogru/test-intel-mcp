@@ -73,7 +73,9 @@ export function parseLcov(content: string): UncoveredItem[] {
       // FN:<line>,<name>. Count each function name once so merged duplicate
       // SF: records don't double-count it and report too-low function coverage.
       const d = getOrCreate(currentFile);
-      const fnName = line.slice(3).split(',')[1] ?? 'unknown';
+      const definition = line.slice(3);
+      const separator = definition.indexOf(',');
+      const fnName = separator >= 0 ? definition.slice(separator + 1) : 'unknown';
       if (!d.funcNames.has(fnName)) {
         d.funcNames.add(fnName);
         d.totalFuncs++;
@@ -83,9 +85,11 @@ export function parseLcov(content: string): UncoveredItem[] {
       }
     } else if (line.startsWith('FNDA:') && currentFile) {
       // FNDA:<count>,<name>
-      const [countStr, name] = line.slice(5).split(',');
+      const record = line.slice(5);
+      const separator = record.indexOf(',');
+      const countStr = separator >= 0 ? record.slice(0, separator) : record;
       const count = parseInt(countStr ?? '0', 10);
-      const fnName = name ?? 'unknown';
+      const fnName = separator >= 0 ? record.slice(separator + 1) : 'unknown';
       const d = getOrCreate(currentFile);
       // Merge: take max hit count for this function
       const existing = d.funcHits.get(fnName) ?? 0;
