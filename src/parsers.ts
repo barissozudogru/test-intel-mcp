@@ -253,7 +253,7 @@ export function parseCobertura(content: string): UncoveredItem[] {
   content = content.replace(/<!--[\s\S]*?-->/g, '');
 
   // Extract each <class> block
-  const classRe = /<class\b[^>]*\bfilename=(?:"([^"]+)"|'([^']+)')[^>]*>([\s\S]*?)<\/class>/g;
+  const classRe = /<class\b(?:"[^"]*"|'[^']*'|[^'">])*?\sfilename\s*=\s*(?:"([^"]+)"|'([^']+)')(?:"[^"]*"|'[^']*'|[^'">])*>([\s\S]*?)<\/class>/g;
   let classMatch: RegExpExecArray | null;
 
   while ((classMatch = classRe.exec(content)) !== null) {
