@@ -211,6 +211,15 @@ test("parseCobertura computes line and method coverage directly", () => {
   assert.equal(items[0]?.lineCoverage, 50);
 });
 
+test("parseCobertura accepts whitespace around the method hit attribute separator", () => {
+  const xml = '<coverage><class filename="src/widget.ts"><methods>' +
+    '<method name="render"><lines><line number="5" hits = \'2\'/></lines></method>' +
+    '</methods><lines><line number="5" hits="2"/></lines></class></coverage>';
+
+  const items = parseCobertura(xml);
+  assert.equal(items.length, 0);
+});
+
 test("parseCobertura does not double count method lines or branches", () => {
   const xml = [
     '<coverage>',
