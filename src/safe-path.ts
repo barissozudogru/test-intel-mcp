@@ -2,7 +2,9 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 function isWithinRoot(candidate: string, root: string): boolean {
-  return candidate === root || candidate.startsWith(`${root}${path.sep}`);
+  return candidate === root || candidate.startsWith(
+    root.endsWith(path.sep) ? root : `${root}${path.sep}`
+  );
 }
 
 export function createSafePath(rootDirectory: string): (filePath: string) => string {
