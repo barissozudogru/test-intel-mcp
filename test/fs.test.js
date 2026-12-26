@@ -32,12 +32,12 @@ test("collectImportedBasenames extracts imported segments directly", () => {
   assert.ok(imported.has("math"));
 });
 
-test("collectImportedBasenames extracts dynamic import segments", () => {
+test("collectImportedBasenames extracts side-effect imports", () => {
   const imported = new Set();
-  collectImportedBasenames('const load = () => import("./lazy.js");', imported);
+  collectImportedBasenames('import "../src/setup.js";', imported);
 
-  assert.ok(imported.has("lazy.js"));
-  assert.ok(imported.has("lazy"));
+  assert.ok(imported.has("setup.js"));
+  assert.ok(imported.has("setup"));
 });
 
 test("walkDir finds files with matching extensions while skipping ignored directories", () => {
@@ -55,4 +55,12 @@ test("walkDir finds files with matching extensions while skipping ignored direct
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("collectImportedBasenames extracts dynamic import segments", () => {
+  const imported = new Set();
+  collectImportedBasenames('const load = () => import("./lazy.js");', imported);
+
+  assert.ok(imported.has("lazy.js"));
+  assert.ok(imported.has("lazy"));
 });
