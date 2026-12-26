@@ -364,3 +364,36 @@ test("parseCobertura counts covered method lines with single-quoted hits", () =>
   assert.equal(items.length, 0);
 });
 
+test("parseCobertura accepts single-quoted XML attributes", () => {
+  const xml = [
+    "<coverage>",
+    "  <class filename = 'src/widget.ts'>",
+    "    <methods>",
+    "      <method name = 'destroy'>",
+    "        <lines><line number = '10' hits = '0'/></lines>",
+    "      </method>",
+    "    </methods>",
+    "    <lines><line number = '10' hits = '0' branch = 'true' condition-coverage = '50% (1/2)'/></lines>",
+    "  </class>",
+    "</coverage>",
+  ].join("\n");
+
+  const items = parseCobertura(xml);
+  assert.equal(items.length, 1);
+  assert.equal(items[0]?.file, "src/widget.ts");
+  assert.deepEqual(items[0]?.uncoveredFunctions, ["destroy"]);
+  assert.deepEqual(items[0]?.uncoveredLines, [10]);
+  assert.deepEqual(items[0]?.uncoveredBranches, ["1 branch(es) uncovered"]);
+  assert.equal(items[0]?.functionCoverage, 0);
+  assert.equal(items[0]?.lineCoverage, 0);
+  assert.equal(items[0]?.branchCoverage, 50);
+
+  // Names with an unrelated prefix and text inside another attribute must
+  // not override the actual Cobertura attributes.
+  const withUnrelatedAttributes = xml
+    .replaceAll("number = '10'", "data-number='99' number = '10'")
+    .replaceAll("hits = '0'", "data-hits='2' hits = '0'")
+    .replace("name = 'destroy'", "data-name='other' name = 'destroy'")
+    .replace("condition-coverage = '50% (1/2)'", "data-condition-coverage='100% (2/2)' condition-coverage = '50% (1/2)'");
+  assert.deepEqual(parseCobertura(withUnrelatedAttributes), items);
+});
