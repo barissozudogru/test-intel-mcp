@@ -71,3 +71,18 @@ test("collectImportedBasenames ignores scoped package imports", () => {
 
   assert.equal(imported.has("thing"), false);
 });
+
+test("collectImportedBasenames ignores query and fragment suffixes", () => {
+  const imported = new Set();
+  collectImportedBasenames([
+    'import value from "../src/value.ts?url=/asset";',
+    'import other from "../src/other.ts#section/subsection";',
+  ].join("\n"), imported);
+
+  assert.ok(imported.has("value.ts"));
+  assert.ok(imported.has("value"));
+  assert.ok(imported.has("other.ts"));
+  assert.ok(imported.has("other"));
+  assert.equal(imported.has("asset"), false);
+  assert.equal(imported.has("subsection"), false);
+});

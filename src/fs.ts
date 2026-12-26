@@ -79,7 +79,8 @@ export function collectImportedBasenames(content: string, imported: Set<string>)
   for (const match of content.matchAll(IMPORT_SPECIFIER_RE)) {
     const specifier = match[1] ?? '';
     if (!specifier.startsWith('.') && !specifier.startsWith('/')) continue;
-    const segment = specifier.slice(specifier.lastIndexOf('/') + 1);
+    const pathSpecifier = specifier.split(/[?#]/, 1)[0] ?? '';
+    const segment = pathSpecifier.slice(pathSpecifier.lastIndexOf('/') + 1);
     if (segment === '') continue;
     imported.add(segment);
     const withoutExtension = segment.replace(/\.[a-zA-Z]+$/, '');
