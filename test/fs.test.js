@@ -56,3 +56,11 @@ test("walkDir finds files with matching extensions while skipping ignored direct
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("collectImportedBasenames extracts dynamic import segments", () => {
+  const imported = new Set();
+  collectImportedBasenames('const load = () => import("./lazy.js");', imported);
+
+  assert.ok(imported.has("lazy.js"));
+  assert.ok(imported.has("lazy"));
+});
