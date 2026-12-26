@@ -64,3 +64,10 @@ test("collectImportedBasenames extracts dynamic import segments", () => {
   assert.ok(imported.has("lazy.js"));
   assert.ok(imported.has("lazy"));
 });
+
+test("collectImportedBasenames ignores scoped package imports", () => {
+  const imported = new Set();
+  collectImportedBasenames('import { thing } from "@scope/thing";', imported);
+
+  assert.equal(imported.has("thing"), false);
+});
