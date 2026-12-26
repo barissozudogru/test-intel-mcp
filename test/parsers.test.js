@@ -387,4 +387,13 @@ test("parseCobertura accepts single-quoted XML attributes", () => {
   assert.equal(items[0]?.functionCoverage, 0);
   assert.equal(items[0]?.lineCoverage, 0);
   assert.equal(items[0]?.branchCoverage, 50);
+
+  // Names with an unrelated prefix and text inside another attribute must
+  // not override the actual Cobertura attributes.
+  const withUnrelatedAttributes = xml
+    .replaceAll("number = '10'", "data-number='99' number = '10'")
+    .replaceAll("hits = '0'", "data-hits='2' hits = '0'")
+    .replace("name = 'destroy'", "data-name='other' name = 'destroy'")
+    .replace("condition-coverage = '50% (1/2)'", "data-condition-coverage='100% (2/2)' condition-coverage = '50% (1/2)'");
+  assert.deepEqual(parseCobertura(withUnrelatedAttributes), items);
 });

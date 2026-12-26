@@ -247,6 +247,15 @@ export function parseIstanbul(content: string): UncoveredItem[] {
   return results;
 }
 
+// Match complete XML attribute names and consume quoted values atomically.
+function readXmlAttribute(attributes: string, name: string): string | undefined {
+  const attributeRe = /\s+([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+  for (const match of attributes.matchAll(attributeRe)) {
+    if (match[1] === name) return match[2] ?? match[3];
+  }
+  return undefined;
+}
+
 export function parseCobertura(content: string): UncoveredItem[] {
   const results: UncoveredItem[] = [];
   // Tags inside XML comments are documentation, not coverage records.
@@ -269,17 +278,20 @@ export function parseCobertura(content: string): UncoveredItem[] {
     let coveredFunctions = 0;
 
     // Parse methods
-    const methodRe = /<method\b[^>]*\sname\s*=\s*(?:"([^"]+)"|'([^']+)')[^>]*>([\s\S]*?)<\/method>/g;
+    const methodRe = /<method\b((?:"[^"]*"|'[^']*'|[^'">])*)>([\s\S]*?)<\/method>/g;
     let methodMatch: RegExpExecArray | null;
     while ((methodMatch = methodRe.exec(classBody)) !== null) {
-      const methodName = decodeXmlAttribute(methodMatch[1] ?? methodMatch[2] ?? '');
-      const methodBody = methodMatch[3] ?? '';
+      const name = readXmlAttribute(methodMatch[1] ?? '', 'name');
+      if (!name) continue;
+      const methodName = decodeXmlAttribute(name);
+      const methodBody = methodMatch[2] ?? '';
       totalFunctions++;
-      const lineRe = /<line\b[^>]*\bhits\s*=\s*(?:"(\d+)"|'(\d+)')[^>]*(?:\/>|>\s*<\/line>)/g;
+      const lineRe = /<line\b((?:"[^"]*"|'[^']*'|[^'">])*)(?:\/>|>\s*<\/line>)/g;
       let anyHit = false;
       let lm: RegExpExecArray | null;
       while ((lm = lineRe.exec(methodBody)) !== null) {
-        if (parseInt(lm[1] ?? lm[2] ?? '0', 10) > 0) { anyHit = true; break; }
+        const hits = readXmlAttribute(lm[1] ?? '', 'hits');
+        if (hits !== undefined && /^\d+$/.test(hits) && parseInt(hits, 10) > 0) { anyHit = true; break; }
       }
       if (anyHit) {
         coveredFunctions++;
@@ -290,16 +302,16 @@ export function parseCobertura(content: string): UncoveredItem[] {
 
     // Parse lines from class-level lines block, excluding method bodies
     const linesBody = classBody.replace(/<methods[\s\S]*?<\/methods>/g, '');
-    const lineRe2 = /<line\b([^>]*)(?:\/>|>\s*<\/line>)/g;
+    const lineRe2 = /<line\b((?:"[^"]*"|'[^']*'|[^'">])*)(?:\/>|>\s*<\/line>)/g;
     let lm2: RegExpExecArray | null;
     const lineHits = new Map<number, number>();
     while ((lm2 = lineRe2.exec(linesBody)) !== null) {
       const attributes = lm2[1] ?? '';
-      const lineNumberMatch = /\bnumber\s*=\s*(?:"(\d+)"|'(\d+)')/.exec(attributes);
-      const hitsMatch = /\bhits\s*=\s*(?:"(\d+)"|'(\d+)')/.exec(attributes);
-      if (!lineNumberMatch || !hitsMatch) continue;
-      const lineNumber = parseInt(lineNumberMatch[1] ?? lineNumberMatch[2] ?? '0', 10);
-      const hits = parseInt(hitsMatch[1] ?? hitsMatch[2] ?? '0', 10);
+      const numberValue = readXmlAttribute(attributes, 'number');
+      const hitsValue = readXmlAttribute(attributes, 'hits');
+      if (numberValue === undefined || hitsValue === undefined || !/^\d+$/.test(numberValue) || !/^\d+$/.test(hitsValue)) continue;
+      const lineNumber = parseInt(numberValue, 10);
+      const hits = parseInt(hitsValue, 10);
       lineHits.set(lineNumber, Math.max(lineHits.get(lineNumber) ?? 0, hits));
     }
     let hitLines = 0;
@@ -309,12 +321,15 @@ export function parseCobertura(content: string): UncoveredItem[] {
     }
 
     // Parse branches via condition-coverage attribute
-    const condRe = /\bcondition-coverage\s*=\s*(?:"(\d+)%\s*\((\d+)\/(\d+)\)"|'(\d+)%\s*\((\d+)\/(\d+)\)')/g;
+    const branchLineRe = /<line\b((?:"[^"]*"|'[^']*'|[^'">])*)>/g;
     let cm: RegExpExecArray | null;
     let totalBranches = 0, hitBranches = 0;
-    while ((cm = condRe.exec(linesBody)) !== null) {
-      const hit = parseInt(cm[2] ?? cm[5] ?? '0', 10);
-      const total = parseInt(cm[3] ?? cm[6] ?? '0', 10);
+    while ((cm = branchLineRe.exec(linesBody)) !== null) {
+      const coverage = readXmlAttribute(cm[1] ?? '', 'condition-coverage');
+      const counts = /^(\d+)%\s*\((\d+)\/(\d+)\)$/.exec(coverage ?? '');
+      if (!counts) continue;
+      const hit = parseInt(counts[2] ?? '0', 10);
+      const total = parseInt(counts[3] ?? '0', 10);
       hitBranches += hit;
       totalBranches += total;
       if (hit < total) {
