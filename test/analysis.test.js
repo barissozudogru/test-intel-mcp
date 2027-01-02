@@ -190,3 +190,22 @@ test("suggestTestCases reads parameters from method signatures", () => {
   const suggestions = suggestTestCases(body, "load");
   assert.ok(suggestions.some((s) => s.category === "edge-case" && s.description.includes("missing")));
 });
+
+test("extractFunctionBodies ignores function declarations inside comments", () => {
+  const source = [
+    "/*",
+    "function commentedOut() {",
+    "  return 1;",
+    "}",
+    "*/",
+    "function real() {",
+    "  return 2;",
+    "}",
+    "// function lineCommented() { return 3; }",
+  ].join("\n");
+
+  assert.deepEqual(
+    extractFunctionBodies(source).map(({ name, line }) => ({ name, line })),
+    [{ name: "real", line: 6 }],
+  );
+});
