@@ -201,7 +201,25 @@ export function extractFunctionBodies(content: string): Array<{ name: string; li
 
   let i = 0;
   while (i < lines.length) {
-    const line = lines[i] ?? '';
+    let line = lines[i] ?? '';
+    let insideBlockComment = false;
+    for (let k = 0; k < i; k++) {
+      const priorLine = lines[k] ?? '';
+      if (insideBlockComment) {
+        const commentEnd = priorLine.indexOf('*/');
+        if (commentEnd === -1) continue;
+        insideBlockComment = false;
+        if (priorLine.slice(commentEnd + 2).includes('/*') && !priorLine.slice(commentEnd + 2).includes('*/')) {
+          insideBlockComment = true;
+        }
+      } else {
+        const commentStart = priorLine.indexOf('/*');
+        if (commentStart !== -1 && !priorLine.slice(commentStart + 2).includes('*/')) {
+          insideBlockComment = true;
+        }
+      }
+    }
+    if (insideBlockComment) line = '';
 
     let funcName: string | null = null;
     let isArrow = false;
