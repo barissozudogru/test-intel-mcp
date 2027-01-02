@@ -206,3 +206,16 @@ test("extractFunctions recognizes generators with whitespace before the star", (
     { name: "asyncItems", kind: "async-function" },
   ]);
 });
+
+test("extractFunctions finds declarations after inline block comments", () => {
+  const funcs = extractFunctions("/* exported helper */ function visible() {}\n");
+
+  assert.deepEqual(funcs, [{ name: "visible", line: 1, kind: "function" }]);
+});
+
+test("extractFunctionBodies preserves comments in returned function bodies", () => {
+  const source = "function visible() { /* keep this comment */ return 1; }\n";
+  const bodies = extractFunctionBodies(source);
+
+  assert.equal(bodies[0]?.body, source + "\n");
+});

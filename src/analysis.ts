@@ -27,7 +27,7 @@ export const FUNCTION_PATTERNS: Array<{ re: RegExp; kind: FunctionRef['kind'] }>
 ];
 
 export function extractFunctions(content: string): FunctionRef[] {
-  const lines = content.split('\n');
+  const lines = stripComments(content).split('\n');
   const found: FunctionRef[] = [];
   const seen = new Set<string>();
   let insideBlockComment = false;
