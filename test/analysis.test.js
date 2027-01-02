@@ -37,28 +37,24 @@ test("extractFunctions identifies declared functions and arrow functions directl
   assert.equal(funcs[2]?.line, 9);
 });
 
-test("extractFunctionBodies does not treat a brace in an arrow result string as a block", () => {
+test("extractFunctions identifies private async methods", () => {
   const source = [
-    'const marker = () => "{";',
-    "function next() { return 1; }",
+    "class Cache {",
+    "  async #load() { return 1; }",
+    "}",
   ].join("\n");
 
-  const bodies = extractFunctionBodies(source);
-  assert.deepEqual(bodies.map(({ name }) => name), ["marker", "next"]);
-  assert.equal(bodies[0]?.body, 'const marker = () => "{";\n');
+  assert.deepEqual(extractFunctions(source), [
+    { name: "#load", line: 2, kind: "async-method" },
+  ]);
 });
 
-test("extractFunctionBodies preserves template state while probing multiline arrow results", () => {
-  const source = [
-    "const marker = () => `",
-    "  {",
-    "`;",
-    "function next() { return 1; }",
-  ].join("\n");
+test("extractFunctions resumes discovery after a block comment closes", () => {
+  const source = "/* comment\n */ function visible() {}";
 
-  const bodies = extractFunctionBodies(source);
-  assert.deepEqual(bodies.map(({ name }) => name), ["marker", "next"]);
-  assert.equal(bodies[0]?.body, "const marker = () => `\n  {\n`;\n");
+  assert.deepEqual(extractFunctions(source), [
+    { name: "visible", line: 2, kind: "function" },
+  ]);
 });
 
 test("analyzeComplexity measures cyclomatic decision points directly", () => {
@@ -97,6 +93,20 @@ test("analyzeComplexity ignores keywords and operators inside comments", () => {
   assert.equal(metrics.priority, "low");
 });
 
+test("suggestTestCases ignores commented-out control flow", () => {
+  const body = [
+    "function process() {",
+    "  // if (shouldRetry) return;",
+    "  return 1;",
+    "}",
+  ].join("\n");
+
+  assert.deepEqual(
+    suggestTestCases(body, "process").map((suggestion) => suggestion.description),
+    ["should return expected result for valid input"],
+  );
+});
+
 test("analyzeComplexity preserves regular expression literals containing comment sequences", () => {
   const body = [
     "function parsePatterns(url: string, code: string) {",
@@ -119,6 +129,20 @@ test("analyzeComplexity preserves regular expression literals containing comment
   assert.equal(metrics.loops, 0);
   assert.equal(metrics.earlyReturns, 4);
   assert.equal(metrics.priority, "medium");
+});
+
+test("analyzeComplexity ignores control-flow text inside regex literals", () => {
+  const body = [
+    "function match(source: string) {",
+    "  const pattern = /if (x)/;",
+    "  return pattern.test(source);",
+    "}",
+  ].join("\n");
+
+  const metrics = analyzeComplexity("match", 1, body);
+  assert.equal(metrics.cyclomaticComplexity, 1);
+  assert.equal(metrics.branches, 0);
+  assert.equal(metrics.loops, 0);
 });
 
 test("analyzeComplexity handles template literal interpolation and nested backticks", () => {
@@ -154,4 +178,68 @@ test("suggestTestCases generates recommendations based on function signature and
   assert.ok(categories.has("happy-path"));
   assert.ok(categories.has("error-handling"));
   assert.ok(categories.has("async"));
+});
+
+test("suggestTestCases reads parameters from method signatures", () => {
+  const body = [
+    "async load(id: string) {",
+    "  return id;",
+    "}",
+  ].join("\n");
+
+  const suggestions = suggestTestCases(body, "load");
+  assert.ok(suggestions.some((s) => s.category === "edge-case" && s.description.includes("missing")));
+});
+
+test("extractFunctions recognizes generators with whitespace before the star", () => {
+  const funcs = extractFunctions([
+    "export function *items() {",
+    "  yield 1;",
+    "}",
+    "export async function *asyncItems() {",
+    "  yield 1;",
+    "}",
+  ].join("\n"));
+
+  assert.deepEqual(funcs.map(({ name, kind }) => ({ name, kind })), [
+    { name: "items", kind: "function" },
+    { name: "asyncItems", kind: "async-function" },
+  ]);
+});
+
+test("extractFunctions finds declarations after inline block comments", () => {
+  const funcs = extractFunctions("/* exported helper */ function visible() {}\n");
+
+  assert.deepEqual(funcs, [{ name: "visible", line: 1, kind: "function" }]);
+});
+
+test("extractFunctionBodies preserves comments in returned function bodies", () => {
+  const source = "function visible() { /* keep this comment */ return 1; }\n";
+  const bodies = extractFunctionBodies(source);
+
+  assert.equal(bodies[0]?.body, source + "\n");
+});
+
+test("extractFunctionBodies does not treat a brace in an arrow result string as a block", () => {
+  const source = [
+    'const marker = () => "{";',
+    "function next() { return 1; }",
+  ].join("\n");
+
+  const bodies = extractFunctionBodies(source);
+  assert.deepEqual(bodies.map(({ name }) => name), ["marker", "next"]);
+  assert.equal(bodies[0]?.body, 'const marker = () => "{";\n');
+});
+
+test("extractFunctionBodies preserves template state while probing multiline arrow results", () => {
+  const source = [
+    "const marker = () => `",
+    "  {",
+    "`;",
+    "function next() { return 1; }",
+  ].join("\n");
+
+  const bodies = extractFunctionBodies(source);
+  assert.deepEqual(bodies.map(({ name }) => name), ["marker", "next"]);
+  assert.equal(bodies[0]?.body, "const marker = () => `\n  {\n`;\n");
 });

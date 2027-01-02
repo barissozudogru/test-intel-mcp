@@ -8,6 +8,22 @@ export interface UncoveredItem {
   branchCoverage: number;
 }
 
+function decodeXmlAttribute(value: string): string {
+  return value.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (entity, name: string) => {
+    if (name === 'amp') return '&';
+    if (name === 'lt') return '<';
+    if (name === 'gt') return '>';
+    if (name === 'quot') return '"';
+    if (name === 'apos') return "'";
+    const codePoint = name[1]?.toLowerCase() === 'x'
+      ? parseInt(name.slice(2), 16)
+      : parseInt(name.slice(1), 10);
+    return Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff
+      ? String.fromCodePoint(codePoint)
+      : entity;
+  });
+}
+
 export function parseLcov(content: string): UncoveredItem[] {
   // Accumulated per-file data (supports duplicate SF: records)
   const fileData = new Map<string, {
@@ -57,7 +73,9 @@ export function parseLcov(content: string): UncoveredItem[] {
       // FN:<line>,<name>. Count each function name once so merged duplicate
       // SF: records don't double-count it and report too-low function coverage.
       const d = getOrCreate(currentFile);
-      const fnName = line.slice(3).split(',')[1] ?? 'unknown';
+      const definition = line.slice(3);
+      const separator = definition.indexOf(',');
+      const fnName = separator >= 0 ? definition.slice(separator + 1) : 'unknown';
       if (!d.funcNames.has(fnName)) {
         d.funcNames.add(fnName);
         d.totalFuncs++;
@@ -67,9 +85,11 @@ export function parseLcov(content: string): UncoveredItem[] {
       }
     } else if (line.startsWith('FNDA:') && currentFile) {
       // FNDA:<count>,<name>
-      const [countStr, name] = line.slice(5).split(',');
+      const record = line.slice(5);
+      const separator = record.indexOf(',');
+      const countStr = separator >= 0 ? record.slice(0, separator) : record;
       const count = parseInt(countStr ?? '0', 10);
-      const fnName = name ?? 'unknown';
+      const fnName = separator >= 0 ? record.slice(separator + 1) : 'unknown';
       const d = getOrCreate(currentFile);
       // Merge: take max hit count for this function
       const existing = d.funcHits.get(fnName) ?? 0;
@@ -174,17 +194,22 @@ export function parseIstanbul(content: string): UncoveredItem[] {
     const uncoveredLines: number[] = [];
     const uncoveredBranches: string[] = [];
 
-    let totalStmts = 0, hitStmts = 0;
+    const lineHits = new Map<number, boolean>();
     let totalFuncs = 0, hitFuncs = 0;
     let totalBranches = 0, hitBranches = 0;
 
     for (const [id, count] of Object.entries(cov.s ?? {})) {
-      totalStmts++;
-      if (count > 0) hitStmts++;
-      else {
-        const map = cov.statementMap?.[id];
-        if (map) uncoveredLines.push(map.start.line);
+      const map = cov.statementMap?.[id];
+      if (map) {
+        const line = map.start.line;
+        lineHits.set(line, (lineHits.get(line) ?? false) || count > 0);
       }
+    }
+
+    const hitLines = [...lineHits.values()].filter(Boolean).length;
+
+    for (const [line, hit] of lineHits) {
+      if (!hit) uncoveredLines.push(line);
     }
 
     for (const [id, count] of Object.entries(cov.f ?? {})) {
@@ -213,7 +238,7 @@ export function parseIstanbul(content: string): UncoveredItem[] {
         uncoveredFunctions,
         uncoveredLines: [...new Set(uncoveredLines)].sort((a, b) => a - b),
         uncoveredBranches,
-        lineCoverage: totalStmts > 0 ? Math.round((hitStmts / totalStmts) * 100) : 100,
+        lineCoverage: lineHits.size > 0 ? Math.round((hitLines / lineHits.size) * 100) : 100,
         functionCoverage: totalFuncs > 0 ? Math.round((hitFuncs / totalFuncs) * 100) : 100,
         branchCoverage: totalBranches > 0 ? Math.round((hitBranches / totalBranches) * 100) : 100,
       });
@@ -222,19 +247,38 @@ export function parseIstanbul(content: string): UncoveredItem[] {
   return results;
 }
 
+// Match complete XML attribute names and consume quoted values atomically.
+function readXmlAttribute(attributes: string, name: string): string | undefined {
+  const attributeRe = /\s+([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+  for (const match of attributes.matchAll(attributeRe)) {
+    if (match[1] === name) return match[2] ?? match[3];
+  }
+  return undefined;
+}
+
 export function parseCobertura(content: string): UncoveredItem[] {
-  const results: UncoveredItem[] = [];
+  type CoberturaFile = {
+    uncoveredFunctions: string[];
+    uncoveredBranches: string[];
+    totalFunctions: number;
+    coveredFunctions: number;
+    lineHits: Map<number, number>;
+    totalBranches: number;
+    hitBranches: number;
+  };
+  const files = new Map<string, CoberturaFile>();
+  // Tags inside XML comments are documentation, not coverage records.
+  content = content.replace(/<!--[\s\S]*?-->/g, '');
 
   // Extract each <class> block
-  const classRe = /<class[^>]+filename="([^"]+)"[^>]*>([\s\S]*?)<\/class>/g;
+  const classRe = /<class\b(?:"[^"]*"|'[^']*'|[^'">])*?\sfilename\s*=\s*(?:"([^"]+)"|'([^']+)')(?:"[^"]*"|'[^']*'|[^'">])*>([\s\S]*?)<\/class>/g;
   let classMatch: RegExpExecArray | null;
 
   while ((classMatch = classRe.exec(content)) !== null) {
-    const fileName = classMatch[1] ?? '';
-    const classBody = classMatch[2] ?? '';
+    const fileName = decodeXmlAttribute(classMatch[1] ?? classMatch[2] ?? '');
+    const classBody = classMatch[3] ?? '';
 
     const uncoveredFunctions: string[] = [];
-    const uncoveredLines: number[] = [];
     const uncoveredBranches: string[] = [];
 
     // Compute actual function coverage from method data
@@ -242,17 +286,20 @@ export function parseCobertura(content: string): UncoveredItem[] {
     let coveredFunctions = 0;
 
     // Parse methods
-    const methodRe = /<method[^>]+name="([^"]+)"[^>]*>([\s\S]*?)<\/method>/g;
+    const methodRe = /<method\b((?:"[^"]*"|'[^']*'|[^'">])*)>([\s\S]*?)<\/method>/g;
     let methodMatch: RegExpExecArray | null;
     while ((methodMatch = methodRe.exec(classBody)) !== null) {
-      const methodName = methodMatch[1] ?? '';
+      const name = readXmlAttribute(methodMatch[1] ?? '', 'name');
+      if (!name) continue;
+      const methodName = decodeXmlAttribute(name);
       const methodBody = methodMatch[2] ?? '';
       totalFunctions++;
-      const lineRe = /<line[^>]+hits="(\d+)"[^>]*\/>/g;
+      const lineRe = /<line\b((?:"[^"]*"|'[^']*'|[^'">])*)(?:\/>|>\s*<\/line>)/g;
       let anyHit = false;
       let lm: RegExpExecArray | null;
       while ((lm = lineRe.exec(methodBody)) !== null) {
-        if (parseInt(lm[1] ?? '0', 10) > 0) { anyHit = true; break; }
+        const hits = readXmlAttribute(lm[1] ?? '', 'hits');
+        if (hits !== undefined && /^\d+$/.test(hits) && parseInt(hits, 10) > 0) { anyHit = true; break; }
       }
       if (anyHit) {
         coveredFunctions++;
@@ -263,23 +310,35 @@ export function parseCobertura(content: string): UncoveredItem[] {
 
     // Parse lines from class-level lines block, excluding method bodies
     const linesBody = classBody.replace(/<methods[\s\S]*?<\/methods>/g, '');
-    const lineRe2 = /<line[^>]+number="(\d+)"[^>]+hits="(\d+)"[^>]*\/>/g;
+    const lineRe2 = /<line\b((?:"[^"]*"|'[^']*'|[^'">])*)(?:\/>|>\s*<\/line>)/g;
     let lm2: RegExpExecArray | null;
-    let totalLines = 0, hitLines = 0;
+    const lineHits = new Map<number, number>();
     while ((lm2 = lineRe2.exec(linesBody)) !== null) {
-      totalLines++;
-      const hits = parseInt(lm2[2] ?? '0', 10);
+      const attributes = lm2[1] ?? '';
+      const numberValue = readXmlAttribute(attributes, 'number');
+      const hitsValue = readXmlAttribute(attributes, 'hits');
+      if (numberValue === undefined || hitsValue === undefined || !/^\d+$/.test(numberValue) || !/^\d+$/.test(hitsValue)) continue;
+      const lineNumber = parseInt(numberValue, 10);
+      const hits = parseInt(hitsValue, 10);
+      lineHits.set(lineNumber, Math.max(lineHits.get(lineNumber) ?? 0, hits));
+    }
+    const uncoveredLines: number[] = [];
+    let hitLines = 0;
+    for (const [lineNumber, hits] of lineHits) {
       if (hits > 0) hitLines++;
-      else uncoveredLines.push(parseInt(lm2[1] ?? '0', 10));
+      else uncoveredLines.push(lineNumber);
     }
 
     // Parse branches via condition-coverage attribute
-    const condRe = /condition-coverage="(\d+)%\s*\((\d+)\/(\d+)\)"/g;
+    const branchLineRe = /<line\b((?:"[^"]*"|'[^']*'|[^'">])*)>/g;
     let cm: RegExpExecArray | null;
     let totalBranches = 0, hitBranches = 0;
-    while ((cm = condRe.exec(linesBody)) !== null) {
-      const hit = parseInt(cm[2] ?? '0', 10);
-      const total = parseInt(cm[3] ?? '0', 10);
+    while ((cm = branchLineRe.exec(linesBody)) !== null) {
+      const coverage = readXmlAttribute(cm[1] ?? '', 'condition-coverage');
+      const counts = /^(\d+)%\s*\((\d+)\/(\d+)\)$/.exec(coverage ?? '');
+      if (!counts) continue;
+      const hit = parseInt(counts[2] ?? '0', 10);
+      const total = parseInt(counts[3] ?? '0', 10);
       hitBranches += hit;
       totalBranches += total;
       if (hit < total) {
@@ -287,17 +346,44 @@ export function parseCobertura(content: string): UncoveredItem[] {
       }
     }
 
-    if (uncoveredLines.length > 0 || uncoveredFunctions.length > 0 || uncoveredBranches.length > 0) {
-      results.push({
-        file: fileName,
-        uncoveredFunctions,
-        uncoveredLines: [...new Set(uncoveredLines)].sort((a, b) => a - b),
-        uncoveredBranches,
-        lineCoverage: totalLines > 0 ? Math.round((hitLines / totalLines) * 100) : 100,
-        functionCoverage: totalFunctions > 0 ? Math.round((coveredFunctions / totalFunctions) * 100) : 100,
-        branchCoverage: totalBranches > 0 ? Math.round((hitBranches / totalBranches) * 100) : 100,
-      });
+    const file: CoberturaFile = files.get(fileName) ?? {
+      uncoveredFunctions: [],
+      uncoveredBranches: [],
+      totalFunctions: 0,
+      coveredFunctions: 0,
+      lineHits: new Map<number, number>(),
+      totalBranches: 0,
+      hitBranches: 0,
+    };
+    file.uncoveredFunctions.push(...uncoveredFunctions);
+    file.uncoveredBranches.push(...uncoveredBranches);
+    file.totalFunctions += totalFunctions;
+    file.coveredFunctions += coveredFunctions;
+    for (const [lineNumber, hits] of lineHits) {
+      file.lineHits.set(lineNumber, Math.max(file.lineHits.get(lineNumber) ?? 0, hits));
     }
+    file.totalBranches += totalBranches;
+    file.hitBranches += hitBranches;
+    files.set(fileName, file);
   }
-  return results;
+
+  return [...files.entries()]
+    .map(([file, data]) => {
+      const uncoveredLines = [...data.lineHits.entries()]
+        .filter(([, hits]) => hits === 0)
+        .map(([lineNumber]) => lineNumber)
+        .sort((a, b) => a - b);
+      const totalLines = data.lineHits.size;
+      const hitLines = [...data.lineHits.values()].filter((hits) => hits > 0).length;
+      return {
+        file,
+        uncoveredFunctions: data.uncoveredFunctions,
+        uncoveredLines,
+        uncoveredBranches: data.uncoveredBranches,
+        lineCoverage: totalLines > 0 ? Math.round((hitLines / totalLines) * 100) : 100,
+        functionCoverage: data.totalFunctions > 0 ? Math.round((data.coveredFunctions / data.totalFunctions) * 100) : 100,
+        branchCoverage: data.totalBranches > 0 ? Math.round((data.hitBranches / data.totalBranches) * 100) : 100,
+      };
+    })
+    .filter(item => item.uncoveredLines.length > 0 || item.uncoveredFunctions.length > 0 || item.uncoveredBranches.length > 0);
 }
