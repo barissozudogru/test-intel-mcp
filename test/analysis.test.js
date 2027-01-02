@@ -219,3 +219,21 @@ test("extractFunctionBodies preserves comments in returned function bodies", () 
 
   assert.equal(bodies[0]?.body, source + "\n");
 });
+
+test("extracts class methods without modifiers", () => {
+  const source = [
+    "class Widget {",
+    "  render(value: string) {",
+    "    return value;",
+    "  }",
+    "}",
+  ].join("\n");
+
+  const funcs = extractFunctions(source);
+  assert.deepEqual(funcs, [{ name: "render", line: 2, kind: "method" }]);
+
+  const bodies = extractFunctionBodies(source);
+  assert.equal(bodies.length, 1);
+  assert.equal(bodies[0]?.name, "render");
+  assert.match(bodies[0]?.body ?? "", /return value;/);
+});
