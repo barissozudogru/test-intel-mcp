@@ -190,3 +190,16 @@ test("suggestTestCases reads parameters from method signatures", () => {
   const suggestions = suggestTestCases(body, "load");
   assert.ok(suggestions.some((s) => s.category === "edge-case" && s.description.includes("missing")));
 });
+
+test("extractFunctions ignores comment markers inside string literals", () => {
+  const source = [
+    'const marker = "/*";',
+    "function visible() {",
+    "  return marker;",
+    "}",
+  ].join("\n");
+
+  assert.deepEqual(extractFunctions(source), [
+    { name: "visible", line: 2, kind: "function" },
+  ]);
+});
