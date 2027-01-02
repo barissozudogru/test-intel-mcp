@@ -219,3 +219,30 @@ test("extractFunctionBodies preserves comments in returned function bodies", () 
 
   assert.equal(bodies[0]?.body, source + "\n");
 });
+
+test("analyzeComplexity ignores control-flow text inside string literals", () => {
+  const body = [
+    "function inspect(value: string) {",
+    '  const text = "if (fake) && while (fake)";',
+    "  return value;",
+    "}",
+  ].join("\n");
+
+  const metrics = analyzeComplexity("inspect", 1, body);
+  assert.equal(metrics.cyclomaticComplexity, 1);
+  assert.equal(metrics.branches, 0);
+  assert.equal(metrics.loops, 0);
+});
+
+test("analyzeComplexity ignores control-flow text inside template text", () => {
+  const body = [
+    "function render() {",
+    "  return `if (fake) && while (fake)`;",
+    "}",
+  ].join("\n");
+
+  const metrics = analyzeComplexity("render", 1, body);
+  assert.equal(metrics.cyclomaticComplexity, 1);
+  assert.equal(metrics.branches, 0);
+  assert.equal(metrics.loops, 0);
+});
