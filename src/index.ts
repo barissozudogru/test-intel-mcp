@@ -134,13 +134,12 @@ server.registerTool(
     }),
   },
   async ({ source_dir, test_dir, extensions }) => {
-    const exts = extensions ?? ['.ts', '.tsx', '.js', '.jsx'];
+    const exts = (extensions ?? ['.ts', '.tsx', '.js', '.jsx']).map(ext => ext.toLowerCase());
 
     let sourceFiles: string[];
     try {
       sourceFiles = walkDir(source_dir, exts).filter(f => {
-        const base = path.basename(f);
-        return !base.includes('.test.') && !base.includes('.spec.');
+        return !isTestFile(f);
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
