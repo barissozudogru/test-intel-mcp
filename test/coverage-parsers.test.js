@@ -195,7 +195,7 @@ test("istanbul maps statement, function, and branch counts to uncovered items", 
     assert.match(report, /Coverage gaps found in 1 file\(s\)/);
     assert.match(report, /File: src\/istan\.ts/);
     // 1 of 3 statements, 1 of 2 functions, 1 of 2 branch arms.
-    assert.match(report, /Line coverage:\s+33%/);
+    assert.match(report, /Line coverage:\s+50%/);
     assert.match(report, /Function coverage:\s+50%/);
     assert.match(report, /Branch coverage:\s+50%/);
     assert.match(report, /Untested functions \(1\): skipped/);

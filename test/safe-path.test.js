@@ -19,6 +19,13 @@ test("safe paths stay inside the canonical project root", () => {
   }
 });
 
+test("filesystem root allows paths below it", () => {
+  const root = path.parse(process.cwd()).root;
+  const safePath = createSafePath(root);
+
+  assert.equal(safePath(process.cwd()), fs.realpathSync(process.cwd()));
+});
+
 test("safe paths reject a symlink that escapes the project root", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "test-intel-root-"));
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), "test-intel-outside-"));

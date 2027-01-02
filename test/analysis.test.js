@@ -37,13 +37,20 @@ test("extractFunctions identifies declared functions and arrow functions directl
   assert.equal(funcs[2]?.line, 9);
 });
 
-test("extractFunctions ignores comment markers inside string literals", () => {
+test("extractFunctions identifies private async methods", () => {
   const source = [
-    'const marker = "/*";',
-    "function visible() {",
-    "  return marker;",
+    "class Cache {",
+    "  async #load() { return 1; }",
     "}",
   ].join("\n");
+
+  assert.deepEqual(extractFunctions(source), [
+    { name: "#load", line: 2, kind: "async-method" },
+  ]);
+});
+
+test("extractFunctions resumes discovery after a block comment closes", () => {
+  const source = "/* comment\n */ function visible() {}";
 
   assert.deepEqual(extractFunctions(source), [
     { name: "visible", line: 2, kind: "function" },
@@ -86,6 +93,20 @@ test("analyzeComplexity ignores keywords and operators inside comments", () => {
   assert.equal(metrics.priority, "low");
 });
 
+test("suggestTestCases ignores commented-out control flow", () => {
+  const body = [
+    "function process() {",
+    "  // if (shouldRetry) return;",
+    "  return 1;",
+    "}",
+  ].join("\n");
+
+  assert.deepEqual(
+    suggestTestCases(body, "process").map((suggestion) => suggestion.description),
+    ["should return expected result for valid input"],
+  );
+});
+
 test("analyzeComplexity preserves regular expression literals containing comment sequences", () => {
   const body = [
     "function parsePatterns(url: string, code: string) {",
@@ -108,6 +129,20 @@ test("analyzeComplexity preserves regular expression literals containing comment
   assert.equal(metrics.loops, 0);
   assert.equal(metrics.earlyReturns, 4);
   assert.equal(metrics.priority, "medium");
+});
+
+test("analyzeComplexity ignores control-flow text inside regex literals", () => {
+  const body = [
+    "function match(source: string) {",
+    "  const pattern = /if (x)/;",
+    "  return pattern.test(source);",
+    "}",
+  ].join("\n");
+
+  const metrics = analyzeComplexity("match", 1, body);
+  assert.equal(metrics.cyclomaticComplexity, 1);
+  assert.equal(metrics.branches, 0);
+  assert.equal(metrics.loops, 0);
 });
 
 test("analyzeComplexity handles template literal interpolation and nested backticks", () => {
@@ -143,4 +178,28 @@ test("suggestTestCases generates recommendations based on function signature and
   assert.ok(categories.has("happy-path"));
   assert.ok(categories.has("error-handling"));
   assert.ok(categories.has("async"));
+});
+
+test("suggestTestCases reads parameters from method signatures", () => {
+  const body = [
+    "async load(id: string) {",
+    "  return id;",
+    "}",
+  ].join("\n");
+
+  const suggestions = suggestTestCases(body, "load");
+  assert.ok(suggestions.some((s) => s.category === "edge-case" && s.description.includes("missing")));
+});
+
+test("extractFunctions ignores comment markers inside string literals", () => {
+  const source = [
+    'const marker = "/*";',
+    "function visible() {",
+    "  return marker;",
+    "}",
+  ].join("\n");
+
+  assert.deepEqual(extractFunctions(source), [
+    { name: "visible", line: 2, kind: "function" },
+  ]);
 });

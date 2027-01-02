@@ -18,7 +18,7 @@ export const FUNCTION_PATTERNS: Array<{ re: RegExp; kind: FunctionRef['kind'] }>
   // function foo( / function* foo(
   { re: /^\s*(?:export\s+)?(?:default\s+)?function\*?\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/m, kind: 'function' },
   // async method: async foo(
-  { re: /^\s*(?:(?:public|private|protected|static|override|abstract)\s+)*async\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/m, kind: 'async-method' },
+  { re: /^\s*(?:(?:public|private|protected|static|override|abstract)\s+)*async\s+(#?[A-Za-z_$][A-Za-z0-9_$]*)\s*\(/m, kind: 'async-method' },
   // method pattern with zero or more modifiers
   { re: /^\s*(?:(?:public|private|protected|static|override|abstract|get|set)\s+)+([A-Za-z_$#][A-Za-z0-9_$]*)\s*\(/m, kind: 'method' },
   // export const foo = async (  /  export const foo = (
@@ -470,11 +470,11 @@ function stripComments(code: string): string {
       let inCharClass = false;
       while (i < code.length) {
         const c = code[i]!;
-        result += c;
+        result += c === '\n' ? '\n' : ' ';
         if (c === '\\') {
           if (i + 1 < code.length) {
             i++;
-            result += code[i]!;
+            result += code[i] === '\n' ? '\n' : ' ';
           }
         } else if (c === '[') {
           inCharClass = true;
@@ -483,7 +483,7 @@ function stripComments(code: string): string {
         } else if (c === '/' && !inCharClass) {
           i++;
           while (i < code.length && /[a-z]/i.test(code[i]!)) {
-            result += code[i]!;
+            result += ' ';
             i++;
           }
           break;
@@ -592,6 +592,7 @@ export interface TestCaseSuggestion {
 
 export function suggestTestCases(functionBody: string, functionName: string): TestCaseSuggestion[] {
   const suggestions: TestCaseSuggestion[] = [];
+  const body = stripComments(functionBody);
 
   // Happy path always
   suggestions.push({
@@ -601,8 +602,8 @@ export function suggestTestCases(functionBody: string, functionName: string): Te
   });
 
   // Detect parameters from signature line
-  const signatureMatch = /function\s+\w+\s*\(([^)]*)\)|(?:const|let|var)\s+\w+\s*=\s*(?:async\s*)?(?:\(([^)]*)\)|\w+)\s*=>/.exec(functionBody);
-  const paramStr = signatureMatch?.[1] ?? signatureMatch?.[2] ?? '';
+  const signatureMatch = /function\s+\w+\s*\(([^)]*)\)|(?:const|let|var)\s+\w+\s*=\s*(?:async\s*)?(?:\(([^)]*)\)|\w+)\s*=>|^\s*(?:(?:public|private|protected|static|override|abstract|async)\s+)*[A-Za-z_$][A-Za-z0-9_$]*\s*\(([^)]*)\)/m.exec(body);
+  const paramStr = signatureMatch?.[1] ?? signatureMatch?.[2] ?? signatureMatch?.[3] ?? '';
   const params = paramStr.split(',').map(p => p.trim()).filter(Boolean);
 
   if (params.length > 0) {
@@ -614,7 +615,7 @@ export function suggestTestCases(functionBody: string, functionName: string): Te
   }
 
   // String params
-  if (/:\s*string|param.*string/i.test(functionBody) || /str|name|path|url|key|id/i.test(paramStr)) {
+  if (/:\s*string|param.*string/i.test(body) || /str|name|path|url|key|id/i.test(paramStr)) {
     suggestions.push({
       description: `should handle empty string input`,
       rationale: 'String parameters should be validated against empty strings.',
@@ -632,7 +633,7 @@ export function suggestTestCases(functionBody: string, functionName: string): Te
   }
 
   // Array params
-  if (/Array|string\[\]|number\[\]|\[\]/.test(functionBody) || /arr|list|items|elements/i.test(paramStr)) {
+  if (/Array|string\[\]|number\[\]|\[\]/.test(body) || /arr|list|items|elements/i.test(paramStr)) {
     suggestions.push({
       description: `should handle empty array input`,
       rationale: 'Array parameters must handle the empty-array edge case without throwing.',
@@ -646,7 +647,7 @@ export function suggestTestCases(functionBody: string, functionName: string): Te
   }
 
   // Null/undefined checks
-  if (/\bnull\b|\bundefined\b|\?\./.test(functionBody)) {
+  if (/\bnull\b|\bundefined\b|\?\./.test(body)) {
     suggestions.push({
       description: `should handle null or undefined values`,
       rationale: 'Code contains null/undefined guards indicating these are expected inputs.',
@@ -655,7 +656,7 @@ export function suggestTestCases(functionBody: string, functionName: string): Te
   }
 
   // Throws
-  const throwMatches = functionBody.match(/throw\s+new\s+(\w+)\s*\(([^)]*)\)/g) ?? [];
+  const throwMatches = body.match(/throw\s+new\s+(\w+)\s*\(([^)]*)\)/g) ?? [];
   for (const t of throwMatches) {
     const em = /throw\s+new\s+(\w+)\s*\(([^)]*)\)/.exec(t);
     const errType = em?.[1] ?? 'Error';
@@ -667,7 +668,7 @@ export function suggestTestCases(functionBody: string, functionName: string): Te
   }
 
   // Async / await
-  if (/\basync\b|\bawait\b/.test(functionBody)) {
+  if (/\basync\b|\bawait\b/.test(body)) {
     suggestions.push({
       description: `should resolve with expected value on success`,
       rationale: 'Async function: resolved promise path must be verified.',
@@ -681,7 +682,7 @@ export function suggestTestCases(functionBody: string, functionName: string): Te
   }
 
   // Promise.then
-  if (/\.then\s*\(/.test(functionBody)) {
+  if (/\.then\s*\(/.test(body)) {
     suggestions.push({
       description: `should handle Promise rejection in .then() chain`,
       rationale: 'Promise chain without .catch() is a common source of uncaught errors.',
@@ -690,8 +691,8 @@ export function suggestTestCases(functionBody: string, functionName: string): Te
   }
 
   // Conditional branches
-  const ifCount = (functionBody.match(/\bif\s*\(/g) ?? []).length;
-  const elseCount = (functionBody.match(/\}\s*else\b/g) ?? []).length;
+  const ifCount = (body.match(/\bif\s*\(/g) ?? []).length;
+  const elseCount = (body.match(/\}\s*else\b/g) ?? []).length;
   if (ifCount > 0) {
     suggestions.push({
       description: `should cover all ${ifCount} conditional branch(es) (true/false paths)`,
@@ -708,8 +709,8 @@ export function suggestTestCases(functionBody: string, functionName: string): Te
   }
 
   // Switch
-  if (/\bswitch\s*\(/.test(functionBody)) {
-    const caseCount = (functionBody.match(/\bcase\s+/g) ?? []).length;
+  if (/\bswitch\s*\(/.test(body)) {
+    const caseCount = (body.match(/\bcase\s+/g) ?? []).length;
     suggestions.push({
       description: `should handle all ${caseCount} switch cases including default`,
       rationale: 'Each switch case is a branch that requires dedicated test coverage.',
@@ -720,7 +721,7 @@ export function suggestTestCases(functionBody: string, functionName: string): Te
   // Escape function name before using in RegExp
   const escapedName = functionName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const recursionRe = new RegExp(`\\b${escapedName}\\s*\\(`);
-  if (recursionRe.test(functionBody.split('\n').slice(1).join('\n'))) {
+  if (recursionRe.test(body.split('\n').slice(1).join('\n'))) {
     suggestions.push({
       description: `should handle base case to prevent infinite recursion`,
       rationale: 'Function calls itself: the termination or base case must be exercised.',
@@ -729,7 +730,7 @@ export function suggestTestCases(functionBody: string, functionName: string): Te
   }
 
   // Type narrowing / typeof / instanceof
-  if (/typeof\s+\w+|instanceof\s+\w+/.test(functionBody)) {
+  if (/typeof\s+\w+|instanceof\s+\w+/.test(body)) {
     suggestions.push({
       description: `should handle different runtime types correctly`,
       rationale: 'Type checks indicate multiple accepted types: test each branch.',
